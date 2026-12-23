@@ -1,0 +1,8 @@
+__pycache__/
+*.db
+*.db-*
+.deps/
+.DS_Store
+bookmarks*.html
+background/*
+!background/.gitkeep

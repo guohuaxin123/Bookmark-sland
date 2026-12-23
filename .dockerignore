@@ -1,0 +1,8 @@
+*
+!app.py
+!wsgi.py
+!requirements.txt
+!static/
+!static/**
+!background/
+!background/**

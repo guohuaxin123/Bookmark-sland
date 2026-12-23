@@ -1,0 +1,14 @@
+services:
+  bookmarks:
+    build: .
+    restart: unless-stopped
+    environment:
+      BOOKMARKS_DB: /data/bookmarks.db
+      GITHUB_REPOSITORY_URL: ${GITHUB_REPOSITORY_URL-https://github.com/guohuaxin123/Bookmark-sland}
+    volumes:
+      - bookmarks-data:/data
+      - ./background:/app/background:ro
+    expose:
+      - "8080"
+volumes:
+  bookmarks-data:
