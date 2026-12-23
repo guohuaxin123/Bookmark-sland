@@ -4,5 +4,8 @@ __pycache__/
 .deps/
 .DS_Store
 bookmarks*.html
+.env
+.env.*
+!.env.example
 background/*
 !background/.gitkeep

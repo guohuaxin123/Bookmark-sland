@@ -12,7 +12,7 @@ Run this in the project directory:
 python3 app.py
 ```
 
-Open http://127.0.0.1:8080 in your browser. On first use, create an account with a password of at least 8 characters. Other users can create separate accounts from the login page. Each account has its own bookmarks, groups, categories, and favorites. Change the port with `PORT=8081 python3 app.py`.
+Open http://127.0.0.1:8080 in your browser. On first use, create an account with a password of at least 8 characters. Each account has its own bookmarks, groups, categories, and favorites. Change the port with `PORT=8081 python3 app.py`. Direct execution listens on localhost by default. To enable account registration for local testing, explicitly set `ALLOW_REGISTRATION=true`.
 
 ## Features
 
@@ -27,26 +27,30 @@ Open http://127.0.0.1:8080 in your browser. On first use, create an account with
 - The login page links to the project GitHub repository by default. Set `GITHUB_REPOSITORY_URL` to use a different repository URL; set it to an empty value to hide the link.
 - Put a `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, or `.gif` image in the project-root `background/` directory to customize the login page. Each image must be at most 12 MiB. With no supported image, the default gradient is used; if there are multiple images, the first filename in sorted order is selected.
 
-The server listens on localhost by default. This version is intended for local personal use and does not include a public deployment or reverse-proxy configuration. Create the first account from the local machine.
-
-Registration is currently open to anyone who can access the login page.
+Direct local execution listens on localhost by default. For public deployment, use the container and an HTTPS reverse proxy; do not expose the application port directly to the internet.
 
 ## Run with Docker
 
-The project includes a Dockerfile and `compose.yaml`. The container runs the WSGI app with Waitress and stores bookmarks in the `bookmarks-data` named volume.
+The project includes a Dockerfile and `compose.yaml`. On pushes to `main` or `v*` tags, GitHub Actions runs the tests and publishes an image to GitHub Container Registry at `ghcr.io/guohuaxin123/bookmark-sland:latest`. After the first publish, set the package visibility to Public in GitHub Packages if anonymous pulls are needed.
 
 ```sh
-docker compose up -d --build
+cp .env.example .env
+docker network create proxy
+docker compose up -d
 docker compose logs -f bookmarks
 ```
 
-Port 8080 is exposed only inside the container. A reverse proxy must be able to reach the container network; this repository does not include reverse-proxy configuration. An existing local `bookmarks.db` is not copied into the container volume or image.
+Compose uses the published image and connects it to an external Docker network named `proxy`. If your reverse proxy uses a different network, set `PROXY_NETWORK` in `.env` to that existing network. A proxy on the same Docker network can reach the app at `bookmarks:8080`; a proxy running on the host can use `http://127.0.0.1:8080`. The host port is bound to loopback only, not exposed to the public internet. Configure your domain and TLS certificate at the reverse proxy and point its upstream to the app container.
 
-Compose mounts the project-root `background/` directory read-only in the container. Add or replace an image there and reload the login page. Set `GITHUB_REPOSITORY_URL` in the Compose environment or a `.env` file to customize the repository link.
+The container runs as a non-root user with a read-only root filesystem and dropped Linux capabilities. SQLite data persists in the `bookmarks-data` named volume. The health-check endpoint is `/health`. Compose enables `COOKIE_SECURE=true`, so users must access the site over HTTPS. The first account can still be created during setup; after that, `ALLOW_REGISTRATION=false` by default. Explicitly enable public registration only if needed. Never disable `COOKIE_SECURE` for an internet-facing deployment.
 
-Stop the service with `docker compose down`. The named volume is retained by default. Back up the database and stop writes before migrating existing data.
+The reverse proxy should preserve the external `Host` header and set forwarding headers such as `X-Forwarded-Proto: https`; the app does not blindly trust these headers. Configure login rate limiting and a request-body limit at the proxy (bookmark import requests are limited to about 8 MB), and expose only the required HTTPS entry point. Do not publish the container's port 8080 directly or use an open-registration instance with untrusted users.
 
-Registration is currently open. Container builds and reverse-proxy integration have not been verified in this environment.
+Compose mounts the project-root `background/` directory read-only in the container. Add or replace an image there and reload the login page. Set `GITHUB_REPOSITORY_URL` in `.env` to customize the repository link. Update with `docker compose pull && docker compose up -d`.
+
+Stop the service with `docker compose down`. The named volume is retained by default. Back up the database and stop writes before migrating existing data. An existing local `bookmarks.db` is not automatically imported into the container volume; back it up and migrate it using SQLite/Docker-volume procedures.
+
+The repository provides a generic container entry point, but does not include domain, TLS certificate, or reverse-proxy configuration.
 
 ## AI categorization
 

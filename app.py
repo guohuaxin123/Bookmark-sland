@@ -79,6 +79,25 @@ def site_branding():
         'backgroundUrl':'/background/'+quote(image,safe='') if image else None
     }
 
+def registration_enabled():
+    return os.environ.get('ALLOW_REGISTRATION','false').strip().lower() in ('1','true','yes','on')
+
+def secure_cookies_enabled():
+    return os.environ.get('COOKIE_SECURE','false').strip().lower() in ('1','true','yes','on')
+
+def session_cookie(token, max_age):
+    value = f'session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}'
+    return value+('; Secure' if secure_cookies_enabled() else '')
+
+def security_headers():
+    return {
+        'X-Content-Type-Options':'nosniff',
+        'X-Frame-Options':'DENY',
+        'Referrer-Policy':'strict-origin-when-cross-origin',
+        'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
+        'Content-Security-Policy':"frame-ancestors 'none'"
+    }
+
 DB = os.environ.get('BOOKMARKS_DB', os.path.join(ROOT, 'bookmarks.db'))
 
 def connect():
@@ -252,6 +271,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        for name,value in security_headers().items(): self.send_header(name,value)
         if cookie: self.send_header('Set-Cookie', cookie)
         self.end_headers()
         self.wfile.write(body)
@@ -265,6 +285,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == '/health':
+            self.reply(200,{'ok':True})
+            return
         static_files = {
             '/':'index.html', '/app.js':'app.js', '/style.css':'style.css',
             **{f'/locales/{language}.json':f'locales/{language}.json' for language in SUPPORTED_LANGUAGES}
@@ -308,6 +331,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             with connect() as db:
                 if path in ('/api/login','/api/setup','/api/register'):
+                    if path == '/api/register' and not registration_enabled():
+                        raise ValueError('注册功能已关闭')
                     name = str(data.get('name','')).strip()
                     password = str(data.get('password',''))
                     if not name or len(name)>80 or len(password)<8: raise ValueError('请输入用户名和至少 8 位密码')
@@ -326,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                     token = secrets.token_urlsafe(32)
                     db.execute('DELETE FROM sessions WHERE expires<?',(int(time.time()),))
                     db.execute('INSERT INTO sessions VALUES (?,?,?)',(token,u['id'],int(time.time())+86400*7))
-                    self.reply(200,{'ok':True},cookie='session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800')
+                    self.reply(200,{'ok':True},cookie=session_cookie(token,604800))
                     return
                 u = self.user(db)
                 if not u: self.reply(401,{'error':'请先登录'}); return
@@ -334,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == '/api/logout':
                     c = SimpleCookie(self.headers.get('Cookie',''))
                     db.execute('DELETE FROM sessions WHERE token=?',(c['session'].value,))
-                    self.reply(200,{'ok':True},cookie='session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+                    self.reply(200,{'ok':True},cookie=session_cookie('',0))
                 elif path == '/api/ai/native':
                     self.reply(200,native_model(data))
                 elif path == '/api/ai/search':
@@ -438,6 +463,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     init()
+    host = os.environ.get('HOST') or '127.0.0.1'
     port = int(os.environ.get('PORT','8080'))
-    print('收藏导航已启动 http://127.0.0.1:'+str(port), flush=True)
-    ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+    print(f'收藏导航已启动 http://{host}:{port}', flush=True)
+    ThreadingHTTPServer((host,port),Handler).serve_forever()

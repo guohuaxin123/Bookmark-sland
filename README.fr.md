@@ -12,7 +12,7 @@ Dans le répertoire du projet, exécutez :
 python3 app.py
 ```
 
-Ouvrez http://127.0.0.1:8080 dans votre navigateur. Lors de la première utilisation, créez un compte avec un mot de passe d'au moins 8 caractères. Les autres utilisateurs peuvent créer leur propre compte depuis la page de connexion. Chaque compte possède ses favoris, groupes, catégories et favoris épinglés. Pour changer de port : `PORT=8081 python3 app.py`.
+Ouvrez http://127.0.0.1:8080 dans votre navigateur. Lors de la première utilisation, créez un compte avec un mot de passe d'au moins 8 caractères. Chaque compte possède ses favoris, groupes, catégories et favoris épinglés. Pour changer de port : `PORT=8081 python3 app.py`. L'exécution directe écoute uniquement localhost. Pour tester les inscriptions localement, définissez explicitement `ALLOW_REGISTRATION=true`.
 
 ## Fonctionnalités
 
@@ -27,26 +27,30 @@ Ouvrez http://127.0.0.1:8080 dans votre navigateur. Lors de la première utilisa
 - La page de connexion renvoie par défaut vers le dépôt GitHub du projet. Définissez `GITHUB_REPOSITORY_URL` pour utiliser une autre URL ; une valeur vide masque le lien.
 - Placez une image `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif` ou `.gif` dans `background/`, à la racine du projet, pour personnaliser la page de connexion. Chaque image doit faire au maximum 12 Mio. Sans image compatible, le dégradé par défaut est utilisé ; s'il y en a plusieurs, la première par ordre alphabétique est choisie.
 
-Par défaut, le serveur écoute uniquement sur localhost. Cette version est destinée à un usage personnel local et ne comprend pas de configuration de déploiement public ou de proxy inverse. Créez le premier compte depuis la machine locale.
-
-L'inscription est actuellement ouverte à toute personne pouvant accéder à la page de connexion.
+L'exécution locale écoute uniquement localhost. Pour un déploiement public, utilisez le conteneur derrière un proxy inverse HTTPS ; n'exposez pas directement le port de l'application à Internet.
 
 ## Exécution avec Docker
 
-Le projet comprend un Dockerfile et `compose.yaml`. Le conteneur exécute l'application WSGI avec Waitress et stocke les favoris dans le volume nommé `bookmarks-data`.
+Le projet comprend un Dockerfile et `compose.yaml`. Lors d'un push sur `main` ou d'un tag `v*`, GitHub Actions exécute les tests puis publie l'image sur GitHub Container Registry : `ghcr.io/guohuaxin123/bookmark-sland:latest`. Après la première publication, rendez le package Public dans GitHub Packages si les téléchargements anonymes sont nécessaires.
 
 ```sh
-docker compose up -d --build
+cp .env.example .env
+docker network create proxy
+docker compose up -d
 docker compose logs -f bookmarks
 ```
 
-Le port 8080 est exposé uniquement dans le conteneur. Le proxy inverse doit pouvoir accéder au réseau du conteneur ; ce dépôt ne fournit pas de configuration de proxy. Une base locale `bookmarks.db` n'est ni copiée dans le volume ni intégrée à l'image.
+Compose utilise l'image publiée et le réseau Docker externe `proxy`. Si votre proxy utilise un autre réseau, définissez `PROXY_NETWORK` dans `.env`. Un proxy du même réseau peut accéder à `bookmarks:8080` ; un proxy installé sur l'hôte utilise `http://127.0.0.1:8080`. Le port de l'hôte est limité à loopback. Configurez le domaine et le certificat TLS dans le proxy, puis dirigez son upstream vers le conteneur.
 
-Compose monte le répertoire racine `background/` en lecture seule dans le conteneur. Ajoutez ou remplacez une image, puis rechargez la page de connexion. Définissez `GITHUB_REPOSITORY_URL` dans l'environnement Compose ou dans un fichier `.env` pour personnaliser le lien du dépôt.
+Le conteneur fonctionne sans privilèges root, avec un système de fichiers racine en lecture seule et sans capacités Linux supplémentaires. Les données SQLite persistent dans le volume `bookmarks-data`. Le contrôle de santé est disponible sur `/health`. `COOKIE_SECURE=true` est activé par défaut ; l'accès doit donc se faire en HTTPS. La création du premier compte reste possible. Ensuite, `ALLOW_REGISTRATION=false` par défaut. N'ouvrez les inscriptions que si nécessaire et ne désactivez jamais `COOKIE_SECURE` pour un service public.
 
-Arrêtez le service avec `docker compose down`. Le volume nommé est conservé par défaut. Sauvegardez la base et arrêtez les écritures avant de migrer des données existantes.
+Le proxy doit conserver l'en-tête `Host` externe et définir les en-têtes de transfert tels que `X-Forwarded-Proto: https` ; l'application ne fait pas confiance aveuglément à ces en-têtes. Configurez une limitation du débit des connexions et une taille maximale du corps de requête (environ 8 Mo pour l'import). N'exposez pas directement le port 8080 et n'utilisez pas l'inscription ouverte avec des utilisateurs non fiables.
 
-L'inscription reste ouverte. La construction du conteneur et l'intégration avec un proxy inverse n'ont pas été vérifiées dans cet environnement.
+Compose monte `background/` en lecture seule. Ajoutez ou remplacez une image puis rechargez la page de connexion. Définissez `GITHUB_REPOSITORY_URL` dans `.env` pour personnaliser le lien. Mise à jour : `docker compose pull && docker compose up -d`.
+
+Arrêtez le service avec `docker compose down`. Le volume nommé est conservé. Sauvegardez la base et arrêtez les écritures avant migration. La base locale `bookmarks.db` n'est pas importée automatiquement dans le volume.
+
+Le dépôt fournit l'image et le point d'entrée du conteneur, mais pas de configuration de domaine, de certificat TLS ou de proxy inverse.
 
 ## Classement par IA
 

@@ -1,7 +1,5 @@
 """WSGI entry point for the application server."""
-import io
-from urllib.parse import quote
-from app import Handler, init
+from app import Handler, init, security_headers
 
 init()
 
@@ -30,6 +28,7 @@ def application(environ, start_response):
     status, body, kind, cookie = request.response
     from http import HTTPStatus
     headers = [('Content-Type', kind), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store')]
+    headers.extend(security_headers().items())
     if cookie:
         headers.append(('Set-Cookie', cookie))
     start_response(str(status) + ' ' + HTTPStatus(status).phrase, headers)

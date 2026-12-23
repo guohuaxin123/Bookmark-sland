@@ -2,8 +2,9 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from app import NetscapeParser, SUPPORTED_LANGUAGES, background_image, bookmark_location, clean_github_url, clean_prefs, clear_bookmarks, delete_links, export_bookmarks_html, password_hash
+from app import Handler, NetscapeParser, SUPPORTED_LANGUAGES, background_image, bookmark_location, clean_github_url, clean_prefs, clear_bookmarks, delete_links, export_bookmarks_html, password_hash, registration_enabled, secure_cookies_enabled, security_headers, session_cookie
 
 
 class BookmarkExportTests(unittest.TestCase):
@@ -108,6 +109,36 @@ class BrandingTests(unittest.TestCase):
     def test_background_is_optional(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertIsNone(background_image(directory))
+
+
+class DeploymentSecurityTests(unittest.TestCase):
+    def test_registration_is_closed_by_default_and_requires_explicit_opt_in(self):
+        with patch.dict(os.environ,{},clear=True):
+            self.assertFalse(registration_enabled())
+        with patch.dict(os.environ,{'ALLOW_REGISTRATION':'true'},clear=True):
+            self.assertTrue(registration_enabled())
+        with patch.dict(os.environ,{'ALLOW_REGISTRATION':'invalid'},clear=True):
+            self.assertFalse(registration_enabled())
+
+    def test_secure_cookie_flag_is_configurable_and_security_headers_are_present(self):
+        with patch.dict(os.environ,{'COOKIE_SECURE':'true'},clear=True):
+            self.assertTrue(secure_cookies_enabled())
+            self.assertIn('; Secure',session_cookie('token',60))
+        with patch.dict(os.environ,{'COOKIE_SECURE':'false'},clear=True):
+            self.assertFalse(secure_cookies_enabled())
+            self.assertNotIn('; Secure',session_cookie('token',60))
+        self.assertEqual(security_headers()['X-Frame-Options'],'DENY')
+        self.assertEqual(security_headers()['X-Content-Type-Options'],'nosniff')
+
+    def test_health_endpoint_does_not_require_a_database(self):
+        class CaptureHandler(Handler):
+            def reply(self,status,body,*args,**kwargs):
+                self.response=(status,body)
+
+        request=CaptureHandler.__new__(CaptureHandler)
+        request.path='/health'
+        request.do_GET()
+        self.assertEqual(request.response,(200,{'ok':True}))
 
 
 if __name__ == '__main__':

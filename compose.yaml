@@ -1,14 +1,39 @@
 services:
   bookmarks:
-    build: .
+    image: ghcr.io/guohuaxin123/bookmark-sland:latest
+    pull_policy: always
     restart: unless-stopped
+    init: true
     environment:
       BOOKMARKS_DB: /data/bookmarks.db
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       GITHUB_REPOSITORY_URL: ${GITHUB_REPOSITORY_URL-https://github.com/guohuaxin123/Bookmark-sland}
     volumes:
       - bookmarks-data:/data
       - ./background:/app/background:ro
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
     expose:
       - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
 volumes:
   bookmarks-data:
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

@@ -12,7 +12,7 @@
 python3 app.py
 ```
 
-浏览器打开 http://127.0.0.1:8080 。首次访问创建账户，密码至少 8 位。之后使用该账户登录。其他用户可点击登录页的「注册新账户」创建自己的账户。每个账户分别管理自己的网址、分组、分类和常用标记。可用 `PORT=8081 python3 app.py` 修改端口。
+浏览器打开 http://127.0.0.1:8080 。首次访问创建账户，密码至少 8 位。之后使用该账户登录。每个账户分别管理自己的网址、分组、分类和常用标记。可用 `PORT=8081 python3 app.py` 修改端口。直接运行时服务默认只监听本机；本地测试多账户注册可用 `ALLOW_REGISTRATION=true python3 app.py` 显式开启。
 
 ## 使用
 
@@ -27,26 +27,30 @@ python3 app.py
 - 登录页默认显示项目 GitHub 仓库链接。可将 `GITHUB_REPOSITORY_URL` 环境变量设置为自己的仓库地址；设置为空时隐藏链接。
 - 将 `.jpg`、`.jpeg`、`.png`、`.webp`、`.avif` 或 `.gif` 背景图放入项目根目录的 `background/`，单张不超过 12 MiB。没有可用图片时使用默认渐变背景；有多张时按文件名排序使用第一张。
 
-服务默认仅监听本机。此版本面向本地个人使用，未配置公网部署环境。首次创建账户前，请确保在本机操作。
-
-当前版本允许访问本地登录页的人注册账户。
+本地直接运行时服务默认仅监听本机。公网部署请使用容器和 HTTPS 反向代理，不要直接把应用端口暴露到互联网。
 
 ## 容器运行
 
-项目提供 Dockerfile 和 compose.yaml，容器使用 Waitress 运行 WSGI 应用，书签数据存放在命名卷 bookmarks-data 中。
+项目提供 Dockerfile 和 `compose.yaml`。推送到 `main` 或创建 `v*` 标签后，GitHub Actions 会先运行测试，再构建并发布镜像到 GitHub Container Registry。默认镜像为 `ghcr.io/guohuaxin123/bookmark-sland:latest`。首次发布后，如需匿名拉取，请在 GitHub Packages 中将该包设为 Public。
 
 ```sh
-docker compose up -d --build
+cp .env.example .env
+docker network create proxy
+docker compose up -d
 docker compose logs -f bookmarks
 ```
 
-Compose 中应用端口为 8080，仅声明容器内部端口。反向代理需能访问应用所在的容器网络。当前仓库未包含反向代理配置。已有本地 bookmarks.db 不会自动复制到容器卷，也不会打包进镜像。
+Compose 使用已发布镜像，并将应用接入名为 `proxy` 的外部 Docker 网络；如代理使用其他网络名，请同步修改 `.env` 中的 `PROXY_NETWORK`。同一 Docker 网络内的反向代理可以通过 `bookmarks:8080` 访问应用；运行在宿主机上的代理可访问 `http://127.0.0.1:8080`。端口只绑定到宿主机回环地址，不直接对公网开放。仓库不绑定特定代理产品；请在代理中配置域名、TLS 证书，并将上游指向应用容器。
 
-Compose 将项目根目录的 `background/` 以只读方式挂载到容器；放入或替换图片后刷新登录页即可生效。可在 Compose 环境变量或 `.env` 中设置 `GITHUB_REPOSITORY_URL` 自定义仓库链接。
+容器以非 root 用户运行、只读根文件系统、删除 Linux capabilities，并使用命名卷 `bookmarks-data` 持久化 SQLite 数据。健康检查地址为 `/health`。Compose 默认启用 `COOKIE_SECURE=true`，要求用户通过 HTTPS 访问；首次安装仍可创建第一个账户。创建管理员账户后，默认 `ALLOW_REGISTRATION=false`，如确实需要公开注册再显式改为 `true`。不要将 `COOKIE_SECURE` 关闭后部署到公网。
 
-停止服务可执行 `docker compose down`。命名卷默认保留。迁移已有数据前，请先备份数据库并停止写入。
+反向代理需保留外部 `Host`，并正确处理 `X-Forwarded-Proto: https` 等转发头；应用不会盲目信任这些头。建议在代理层配置登录请求限速、请求体大小限制（导入接口最大约 8 MB），并仅允许必要的 HTTPS 入口。请勿直接暴露容器的 8080 端口，也不要在不可信用户之间共用开放注册实例。
 
-当前版本允许开放注册。容器构建和实际代理联调尚未在本环境验证。
+Compose 将项目根目录的 `background/` 以只读方式挂载到容器；放入或替换图片后刷新登录页即可生效。可在 `.env` 中设置 `GITHUB_REPOSITORY_URL` 自定义仓库链接。使用 `docker compose pull && docker compose up -d` 拉取并部署新版本。
+
+停止服务可执行 `docker compose down`。命名卷默认保留。迁移已有数据前，请先备份数据库并停止写入。已有本地 `bookmarks.db` 不会自动导入容器卷；请先备份，再按 SQLite/Docker 卷方式迁移。
+
+仓库提供通用容器入口，不包含域名、TLS 证书或反向代理配置；这些由部署环境提供。
 
 ## AI 智能分类
 

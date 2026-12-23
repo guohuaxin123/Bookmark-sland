@@ -12,7 +12,7 @@ Python 표준 라이브러리와 SQLite로 만든 로컬 북마크 관리 앱입
 python3 app.py
 ```
 
-브라우저에서 http://127.0.0.1:8080 을 여세요. 처음 사용하면 8자 이상의 비밀번호로 계정을 만듭니다. 로그인 페이지에서 다른 사용자도 별도 계정을 만들 수 있습니다. 북마크, 그룹, 카테고리, 즐겨찾기는 계정별로 관리됩니다. 포트는 `PORT=8081 python3 app.py`로 변경할 수 있습니다.
+브라우저에서 http://127.0.0.1:8080 을 여세요. 처음 사용하면 8자 이상의 비밀번호로 계정을 만듭니다. 북마크, 그룹, 카테고리, 즐겨찾기는 계정별로 관리됩니다. 포트는 `PORT=8081 python3 app.py`로 변경할 수 있습니다. 직접 실행하면 localhost에서만 요청을 받습니다. 로컬 가입 테스트가 필요하면 `ALLOW_REGISTRATION=true`를 명시적으로 설정하세요.
 
 ## 주요 기능
 
@@ -27,26 +27,30 @@ python3 app.py
 - 로그인 페이지에는 기본적으로 프로젝트 GitHub 저장소 링크가 표시됩니다. `GITHUB_REPOSITORY_URL`로 다른 주소를 지정할 수 있으며, 값을 비우면 링크가 숨겨집니다.
 - 로그인 배경을 바꾸려면 프로젝트 루트의 `background/`에 `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif` 또는 `.gif` 이미지를 넣으세요. 파일 하나는 12 MiB 이하여야 합니다. 사용할 이미지가 없으면 기본 그라데이션을 사용하고, 여러 장이면 파일명 순서상 첫 번째 이미지를 선택합니다.
 
-서버는 기본적으로 localhost에서만 요청을 받습니다. 이 버전은 로컬 개인 사용을 위한 것으로 공개 배포나 리버스 프록시 설정은 포함하지 않습니다. 첫 계정은 로컬 컴퓨터에서 만드세요.
-
-현재 로그인 페이지에 접근할 수 있는 사용자는 누구나 가입할 수 있습니다.
+직접 실행은 기본적으로 localhost에서만 요청을 받습니다. 공개 배포에는 컨테이너와 HTTPS 리버스 프록시를 사용하고 앱 포트를 인터넷에 직접 공개하지 마세요.
 
 ## Docker로 실행
 
-Dockerfile과 `compose.yaml`을 제공합니다. 컨테이너는 Waitress로 WSGI 앱을 실행하고 `bookmarks-data` 명명 볼륨에 북마크 데이터를 저장합니다.
+Dockerfile과 `compose.yaml`을 제공합니다. `main`에 푸시하거나 `v*` 태그를 만들면 GitHub Actions가 테스트 후 GitHub Container Registry에 `ghcr.io/guohuaxin123/bookmark-sland:latest` 이미지를 게시합니다. 익명으로 가져오려면 최초 게시 후 GitHub Packages에서 패키지를 Public으로 설정하세요.
 
 ```sh
-docker compose up -d --build
+cp .env.example .env
+docker network create proxy
+docker compose up -d
 docker compose logs -f bookmarks
 ```
 
-8080 포트는 컨테이너 내부에서만 노출됩니다. 리버스 프록시가 컨테이너 네트워크에 접근할 수 있어야 합니다. 이 저장소에는 프록시 설정이 없습니다. 기존 로컬 `bookmarks.db`는 컨테이너 볼륨이나 이미지에 자동 복사되지 않습니다.
+Compose는 게시된 이미지를 사용하고 외부 Docker 네트워크 `proxy`에 연결합니다. 다른 네트워크라면 `.env`의 `PROXY_NETWORK`를 변경하세요. 같은 네트워크의 프록시는 `bookmarks:8080`, 호스트의 프록시는 `http://127.0.0.1:8080`으로 연결할 수 있습니다. 호스트 포트는 loopback에만 바인딩됩니다. 프록시에서 도메인과 TLS 인증서를 설정하고 upstream을 컨테이너로 지정하세요.
 
-Compose는 프로젝트 루트의 `background/`를 컨테이너에 읽기 전용으로 마운트합니다. 이미지를 추가하거나 교체한 뒤 로그인 페이지를 새로고침하세요. Compose 환경 변수나 `.env`에서 `GITHUB_REPOSITORY_URL`을 설정해 저장소 링크를 변경할 수 있습니다.
+컨테이너는 root가 아닌 사용자, 읽기 전용 루트 파일시스템, Linux capability 제거 설정으로 실행됩니다. SQLite 데이터는 `bookmarks-data` 명명 볼륨에 유지됩니다. 상태 확인 주소는 `/health`입니다. Compose는 `COOKIE_SECURE=true`로 설정되므로 HTTPS로 접속해야 합니다. 첫 계정은 만들 수 있으며 이후에는 기본적으로 `ALLOW_REGISTRATION=false`입니다. 공개 가입은 필요한 경우에만 활성화하고 공개 환경에서 `COOKIE_SECURE`를 끄지 마세요.
 
-`docker compose down`으로 서비스를 중지할 수 있습니다. 명명 볼륨은 기본적으로 유지됩니다. 기존 데이터를 옮기기 전에 데이터베이스를 백업하고 쓰기를 중지하세요.
+프록시는 외부 `Host`를 유지하고 `X-Forwarded-Proto: https` 등의 전달 헤더를 설정해야 합니다. 앱은 이 헤더를 무조건 신뢰하지 않습니다. 프록시에서 로그인 요청 속도 제한과 요청 본문 크기 제한(가져오기 요청은 약 8 MB)을 설정하고 필요한 HTTPS 진입점만 공개하세요. 컨테이너의 8080 포트를 직접 공개하지 마세요.
 
-가입은 현재 열려 있습니다. 이 환경에서는 컨테이너 빌드와 리버스 프록시 연동을 검증하지 않았습니다.
+Compose는 `background/`를 읽기 전용으로 마운트합니다. 이미지를 추가하거나 바꾼 뒤 로그인 페이지를 새로고침하세요. `.env`에서 `GITHUB_REPOSITORY_URL`을 변경할 수 있습니다. 업데이트는 `docker compose pull && docker compose up -d`로 진행합니다.
+
+`docker compose down`으로 중지할 수 있으며 명명 볼륨은 유지됩니다. 기존 데이터를 옮기기 전에 백업하고 쓰기를 중지하세요. 로컬 `bookmarks.db`는 컨테이너 볼륨에 자동으로 가져오지 않습니다.
+
+이 저장소는 범용 컨테이너를 제공하지만 도메인, TLS 인증서, 리버스 프록시 설정은 제공하지 않습니다.
 
 ## AI 카테고리 분류
 

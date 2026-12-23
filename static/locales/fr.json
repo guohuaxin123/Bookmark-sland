@@ -175,6 +175,7 @@
   "请输入用户名和至少 8 位密码": "Saisissez un nom d’utilisateur et un mot de passe d’au moins 8 caractères",
   "账户已创建": "Un compte a déjà été créé",
   "请先登录": "Veuillez d’abord vous connecter",
+  "注册功能已关闭": "Les inscriptions sont désactivées",
   "未找到或尚未登录": "Introuvable ou session non ouverte",
   "批量删除请求无效": "Demande de suppression groupée invalide",
   "批量删除请求包含重复网址": "La demande contient des favoris en double",

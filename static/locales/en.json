@@ -175,6 +175,7 @@
   "请输入用户名和至少 8 位密码": "Enter a username and a password with at least 8 characters",
   "账户已创建": "An account has already been created",
   "请先登录": "Please log in first",
+  "注册功能已关闭": "Registration is disabled",
   "未找到或尚未登录": "Not found or not logged in",
   "批量删除请求无效": "Invalid bulk-delete request",
   "批量删除请求包含重复网址": "The bulk-delete request contains duplicate bookmarks",
