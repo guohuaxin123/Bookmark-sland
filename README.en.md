@@ -12,7 +12,7 @@ Run this in the project directory:
 python3 app.py
 ```
 
-Open http://127.0.0.1:8080 in your browser. On first use, create an account with a password of at least 8 characters. Each account has its own bookmarks, groups, categories, and favorites. Change the port with `PORT=8081 python3 app.py`. Direct execution listens on localhost by default. To enable account registration for local testing, explicitly set `ALLOW_REGISTRATION=true`.
+Open http://127.0.0.1:8080 in your browser. On first use, create an account with a username, email address, and password of at least 8 characters. Email is not verified; it is only a login identifier and cannot be used for password recovery. Log in with either your username or email address. Each account has its own bookmarks, groups, categories, and favorites. Change the port with `PORT=8081 python3 app.py`. Direct execution listens on localhost by default. To enable account registration for local testing, explicitly set `ALLOW_REGISTRATION=true`.
 
 ## Features
 

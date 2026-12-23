@@ -200,5 +200,13 @@
   " · 书签岛": " · Bookmark Island",
   "已保存 {count} 条。{error}": "Saved {count} bookmarks. {error}",
   "已更新 {count} 条书签": "Updated {count} bookmarks",
-  "没有可整理的网址": "No bookmarks to organize"
+  "没有可整理的网址": "No bookmarks to organize",
+  "用户名或邮箱": "Username or email",
+  "邮箱": "Email",
+  "首次使用，请创建你的个人账户。": "Create your personal account to get started. Email is not verified and cannot be used for password recovery.",
+  "创建独立账户，管理自己的网址导航。": "Create an account to manage your own bookmarks. Email is not verified and cannot be used for password recovery.",
+  "用户名不能包含 @": "Usernames cannot contain @",
+  "邮箱已被使用": "This email is already in use",
+  "请输入有效的邮箱地址": "Enter a valid email address",
+  "用户名或邮箱与密码不匹配": "Username or email and password do not match"
 }

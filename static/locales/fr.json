@@ -200,5 +200,13 @@
   " · 书签岛": " · Île des favoris",
   "已保存 {count} 条。{error}": "{count} favoris enregistrés. {error}",
   "已更新 {count} 条书签": "{count} favoris mis à jour",
-  "没有可整理的网址": "Aucun favori à organiser"
+  "没有可整理的网址": "Aucun favori à organiser",
+  "用户名或邮箱": "Nom d’utilisateur ou e-mail",
+  "邮箱": "E-mail",
+  "首次使用，请创建你的个人账户。": "Créez votre compte personnel pour commencer. L’adresse e-mail n’est pas vérifiée et ne peut pas être utilisée pour récupérer un mot de passe.",
+  "创建独立账户，管理自己的网址导航。": "Créez un compte pour gérer vos favoris. L’adresse e-mail n’est pas vérifiée et ne peut pas être utilisée pour récupérer un mot de passe.",
+  "用户名不能包含 @": "Le nom d’utilisateur ne peut pas contenir @",
+  "邮箱已被使用": "Cette adresse e-mail est déjà utilisée",
+  "请输入有效的邮箱地址": "Saisissez une adresse e-mail valide",
+  "用户名或邮箱与密码不匹配": "Le nom d’utilisateur ou l’e-mail et le mot de passe ne correspondent pas"
 }

@@ -1,10 +1,12 @@
+import io
+import json
 import os
 import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from app import Handler, NetscapeParser, SUPPORTED_LANGUAGES, background_image, bookmark_location, clean_github_url, clean_prefs, clear_bookmarks, delete_links, export_bookmarks_html, password_hash, registration_enabled, secure_cookies_enabled, security_headers, session_cookie
+from app import Handler, NetscapeParser, SUPPORTED_LANGUAGES, account_by_identifier, background_image, bookmark_location, clean_github_url, clean_prefs, clear_bookmarks, delete_links, export_bookmarks_html, init, normalize_email, password_hash, registration_enabled, secure_cookies_enabled, security_headers, session_cookie
 
 
 class BookmarkExportTests(unittest.TestCase):
@@ -89,6 +91,70 @@ class PreferenceTests(unittest.TestCase):
         for language in SUPPORTED_LANGUAGES:
             self.assertEqual(clean_prefs({'language':language})['language'], language)
         self.assertEqual(clean_prefs({'language':'unsupported'})['language'], 'zh-CN')
+
+class AccountTests(unittest.TestCase):
+    def test_email_is_normalized_and_validated(self):
+        self.assertEqual(normalize_email('  Alice+work@Example.COM '),'alice+work@example.com')
+        for invalid in ('', 'alice', 'alice@localhost', 'alice..work@example.com',
+                        '.alice@example.com', 'alice@-example.com', 'alice@example-.com'):
+            with self.subTest(email=invalid):
+                with self.assertRaisesRegex(ValueError,'有效的邮箱'):
+                    normalize_email(invalid)
+
+    def test_login_identifier_matches_username_or_case_insensitive_email(self):
+        db=sqlite3.connect(':memory:')
+        db.row_factory=sqlite3.Row
+        db.execute('CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT UNIQUE, email TEXT, password TEXT)')
+        db.execute('INSERT INTO users VALUES (1,?,?,?)',('legacy-user',None,'hash'))
+        db.execute('INSERT INTO users VALUES (2,?,?,?)',('new-user','new@example.com','hash'))
+        self.assertEqual(account_by_identifier(db,'legacy-user')['id'],1)
+        self.assertEqual(account_by_identifier(db,'NEW@Example.com')['id'],2)
+        self.assertIsNone(account_by_identifier(db,'missing@example.com'))
+        db.close()
+
+    def test_init_migrates_existing_users_without_changing_their_login(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database=os.path.join(directory,'bookmarks.db')
+            db=sqlite3.connect(database)
+            db.execute('CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL)')
+            db.execute('INSERT INTO users VALUES (1,?,?)',('old-user','hash'))
+            db.commit()
+            db.close()
+            with patch('app.DB',database):
+                init()
+                db=sqlite3.connect(database)
+                db.row_factory=sqlite3.Row
+                user=account_by_identifier(db,'old-user')
+                self.assertEqual(user['name'],'old-user')
+                self.assertIsNone(user['email'])
+                self.assertIn('email',{row['name'] for row in db.execute('PRAGMA table_info(users)')})
+                db.close()
+
+    def test_setup_and_login_accept_email_or_username(self):
+        class CaptureHandler(Handler):
+            def reply(self,status,body,*args,**kwargs):
+                self.response=(status,body,kwargs.get('cookie'))
+
+        def request(path,payload):
+            handler=CaptureHandler.__new__(CaptureHandler)
+            body=json.dumps(payload).encode()
+            handler.path=path
+            handler.headers={'Content-Length':str(len(body))}
+            handler.rfile=io.BytesIO(body)
+            handler.do_POST()
+            return handler.response
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch('app.DB',os.path.join(directory,'bookmarks.db')), \
+                    patch.dict(os.environ,{'ALLOW_REGISTRATION':'true'}):
+                init()
+                credentials={'name':'island-user','email':'island@example.com','password':'correct-horse'}
+                self.assertEqual(request('/api/setup',credentials)[0],200)
+                self.assertEqual(request('/api/login',{'name':'island-user','password':'correct-horse'})[0],200)
+                self.assertEqual(request('/api/login',{'name':'ISLAND@example.com','password':'correct-horse'})[0],200)
+                self.assertEqual(request('/api/login',{'name':'island@example.com','password':'wrong-password'})[0],401)
+                duplicate={**credentials,'name':'another-user'}
+                self.assertEqual(request('/api/register',duplicate)[0],400)
 
 
 class BrandingTests(unittest.TestCase):

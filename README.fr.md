@@ -12,7 +12,7 @@ Dans le répertoire du projet, exécutez :
 python3 app.py
 ```
 
-Ouvrez http://127.0.0.1:8080 dans votre navigateur. Lors de la première utilisation, créez un compte avec un mot de passe d'au moins 8 caractères. Chaque compte possède ses favoris, groupes, catégories et favoris épinglés. Pour changer de port : `PORT=8081 python3 app.py`. L'exécution directe écoute uniquement localhost. Pour tester les inscriptions localement, définissez explicitement `ALLOW_REGISTRATION=true`.
+Ouvrez http://127.0.0.1:8080 dans votre navigateur. Lors de la première utilisation, créez un compte avec un nom d'utilisateur, une adresse e-mail et un mot de passe d'au moins 8 caractères. L'adresse e-mail n'est pas vérifiée ; elle sert uniquement à se connecter et ne permet pas de récupérer un mot de passe. Connectez-vous avec le nom d'utilisateur ou l'adresse e-mail. Chaque compte possède ses favoris, groupes, catégories et favoris épinglés. Pour changer de port : `PORT=8081 python3 app.py`. L'exécution directe écoute uniquement localhost. Pour tester les inscriptions localement, définissez explicitement `ALLOW_REGISTRATION=true`.
 
 ## Fonctionnalités
 

@@ -31,8 +31,13 @@ function applyTranslations() {
 }
 let staticTextNodes=null;
 function updateAuthText() {
-  $('authHint').textContent=setup ? t('首次使用，请创建你的个人账户。') : t('登录以进入你的个人导航。');
+  const creatingAccount=setup || registering;
+  $('authHint').textContent=setup ? t('首次使用，请创建你的个人账户。') : registering ? t('创建独立账户，管理自己的网址导航。') : t('登录以进入你的个人导航。');
   $('authButton').textContent=setup ? t('创建账户并进入') : registering ? t('注册并进入') : t('登录');
+  $('usernameLabel').textContent=t(creatingAccount ? '用户名' : '用户名或邮箱');
+  $('emailField').hidden=!creatingAccount;
+  $('email').required=creatingAccount;
+  $('password').autocomplete=creatingAccount ? 'new-password' : 'current-password';
   $('authToggle').hidden=setup;
   $('authToggle').textContent=registering ? t('已有账户，返回登录') : t('注册新账户');
 }
@@ -185,9 +190,7 @@ function openEditor(l) {
 }
 $('authToggle').onclick=()=>{
   registering=!registering;
-  $('authHint').textContent=registering ? t('创建独立账户，管理自己的网址导航。') : t('登录以进入你的个人导航。');
-  $('authButton').textContent=registering ? t('注册并进入') : t('登录');
-  $('authToggle').textContent=registering ? t('已有账户，返回登录') : t('注册新账户');
+  updateAuthText();
   $('authError').textContent='';
 };
 $('authLanguage').onchange=async()=>{
@@ -196,7 +199,10 @@ $('authLanguage').onchange=async()=>{
 };
 $('authForm').onsubmit = async e => {
   e.preventDefault();
-  try { await api(setup?'setup':registering?'register':'login',{name:$('username').value,password:$('password').value,language:currentLanguage}); $('password').value=''; await refresh(); }
+  const creatingAccount=setup || registering;
+  const payload={name:$('username').value,password:$('password').value,language:currentLanguage};
+  if (creatingAccount) payload.email=$('email').value;
+  try { await api(setup?'setup':registering?'register':'login',payload); $('password').value=''; $('email').value=''; await refresh(); }
   catch(err) { $('authError').textContent=err.message; }
 };
 function clearUserCache() {
@@ -207,7 +213,7 @@ function clearUserCache() {
   for (const key of Object.keys(sessionStorage)) {
     if (key.startsWith('bookmark-ai:')) sessionStorage.removeItem(key);
   }
-  $('search').value=''; $('username').value=''; $('password').value='';
+  $('search').value=''; $('username').value=''; $('email').value=''; $('password').value='';
   $('userName').textContent=''; $('avatar').textContent='';
   $('aiKey').value=''; $('searchKey').value=''; $('aiModel').value='';
   $('reviewList').replaceChildren(); $('taxList').replaceChildren();

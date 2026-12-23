@@ -1,4 +1,4 @@
-import os, sqlite3, json, secrets, hashlib, hmac, time
+import os, sqlite3, json, secrets, hashlib, hmac, time, re
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, quote
 from urllib.request import Request, urlopen
@@ -16,6 +16,8 @@ BACKGROUND_TYPES = {
     '.jpg':'image/jpeg', '.png':'image/png', '.webp':'image/webp'
 }
 MAX_BACKGROUND_BYTES = 12 * 1024 * 1024
+EMAIL_LOCAL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$")
+EMAIL_DOMAIN_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 DEFAULT_PREFS = {
     'nickname':'', 'homeTitle':'我的网址导航', 'theme':'system', 'accent':'violet',
     'density':'comfortable', 'columns':'auto', 'cardHover':'soft', 'language':'zh-CN', 'sort':'manual', 'openMode':'new',
@@ -56,6 +58,25 @@ def clean_github_url(value):
             or len(parts) != 2 or not all(parts)):
         return ''
     return 'https://github.com/'+parts[0]+'/'+parts[1]
+
+def normalize_email(value):
+    if not isinstance(value,str):
+        raise ValueError('请输入有效的邮箱地址')
+    email = value.strip().lower()
+    if len(email)>254 or email.count('@')!=1:
+        raise ValueError('请输入有效的邮箱地址')
+    local,domain = email.rsplit('@',1)
+    labels = domain.split('.')
+    if (not local or len(local)>64 or local.startswith('.') or local.endswith('.')
+            or '..' in local or not EMAIL_LOCAL_RE.fullmatch(local)
+            or len(labels)<2 or any(not EMAIL_DOMAIN_LABEL_RE.fullmatch(label) for label in labels)):
+        raise ValueError('请输入有效的邮箱地址')
+    return email
+
+def account_by_identifier(db, identifier):
+    identifier = identifier.strip()
+    return db.execute('SELECT * FROM users WHERE name=? OR email=?',
+                      (identifier,identifier.lower())).fetchone()
 
 def background_image(directory=BACKGROUND_DIR):
     try:
@@ -109,7 +130,7 @@ def connect():
 def init():
     with connect() as db:
         db.executescript("""
-        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, email TEXT, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id), expires INTEGER);
         CREATE TABLE IF NOT EXISTS links(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), title TEXT NOT NULL, url TEXT NOT NULL, category TEXT NOT NULL, favorite INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS preferences (user_id INTEGER PRIMARY KEY REFERENCES users(id), value TEXT NOT NULL);
@@ -117,6 +138,9 @@ def init():
         CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), name TEXT NOT NULL, UNIQUE(user_id,name));
         CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), group_name TEXT NOT NULL, name TEXT NOT NULL, UNIQUE(user_id,group_name,name));
         """)
+        if 'email' not in {r['name'] for r in db.execute('PRAGMA table_info(users)')}:
+            db.execute('ALTER TABLE users ADD COLUMN email TEXT')
+        db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL')
         if 'group_name' not in {r['name'] for r in db.execute('PRAGMA table_info(links)')}:
             db.execute("ALTER TABLE links ADD COLUMN group_name TEXT NOT NULL DEFAULT '默认分组'")
             for row in db.execute('SELECT id,category FROM links').fetchall():
@@ -337,17 +361,32 @@ class Handler(BaseHTTPRequestHandler):
                     password = str(data.get('password',''))
                     if not name or len(name)>80 or len(password)<8: raise ValueError('请输入用户名和至少 8 位密码')
                     if path in ('/api/setup','/api/register'):
+                        if '@' in name: raise ValueError('用户名不能包含 @')
+                        email = normalize_email(data.get('email'))
+                        if db.execute('SELECT 1 FROM users WHERE email=?',(email,)).fetchone():
+                            raise ValueError('邮箱已被使用')
+                        if db.execute('SELECT 1 FROM users WHERE lower(name)=?',(email,)).fetchone():
+                            raise ValueError('邮箱已被使用')
+                    if path in ('/api/setup','/api/register'):
                         if path == '/api/setup' and db.execute('SELECT 1 FROM users LIMIT 1').fetchone():
                             raise ValueError('账户已创建')
                         if db.execute('SELECT 1 FROM users WHERE name=?',(name,)).fetchone():
                             raise ValueError('用户名已存在')
-                        db.execute('INSERT INTO users(name,password) VALUES (?,?)',(name,password_hash(password)))
+                        try:
+                            db.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
+                                       (name,email,password_hash(password)))
+                        except sqlite3.IntegrityError:
+                            if db.execute('SELECT 1 FROM users WHERE name=?',(name,)).fetchone():
+                                raise ValueError('用户名已存在') from None
+                            if db.execute('SELECT 1 FROM users WHERE email=?',(email,)).fetchone():
+                                raise ValueError('邮箱已被使用') from None
+                            raise
                         user_id = db.execute('SELECT id FROM users WHERE name=?',(name,)).fetchone()['id']
                         prefs = clean_prefs({'language':data.get('language')})
                         db.execute('INSERT INTO preferences(user_id,value) VALUES (?,?)',(user_id,json.dumps(prefs,ensure_ascii=False)))
-                    u = db.execute('SELECT * FROM users WHERE name=?',(name,)).fetchone()
+                    u = account_by_identifier(db,name)
                     if not u or not verify_password(password,u['password']):
-                        self.reply(401,{'error':'用户名或密码错误'}); return
+                        self.reply(401,{'error':'用户名或邮箱与密码不匹配'}); return
                     token = secrets.token_urlsafe(32)
                     db.execute('DELETE FROM sessions WHERE expires<?',(int(time.time()),))
                     db.execute('INSERT INTO sessions VALUES (?,?,?)',(token,u['id'],int(time.time())+86400*7))
